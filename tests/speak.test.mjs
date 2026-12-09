@@ -13,7 +13,7 @@
  * Run: node tests/speak.test.mjs
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, chmodSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
@@ -93,6 +93,7 @@ header.writeUInt32LE(0, 40); // data size
 writeFileSync(outPath, header);
 `;
   writeFileSync(piperPath, script);
+  chmodSync(piperPath, 0o755);
   return piperPath;
 }
 

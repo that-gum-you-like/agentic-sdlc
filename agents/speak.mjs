@@ -49,7 +49,7 @@ export function resolveVoice(agentName, projectDir = PROJECT_DIR) {
         return agent.character.voice;
       }
     } catch (parseErr) {
-      console.debug(`speak.mjs: parse error reading ${budgetPath}: ${parseErr.message}`);
+      console.error(`speak.mjs: parse error reading ${budgetPath}: ${parseErr.message}`);
     }
   }
 
@@ -62,7 +62,7 @@ export function resolveVoice(agentName, projectDir = PROJECT_DIR) {
         return core.character.voice;
       }
     } catch (parseErr) {
-      console.debug(`speak.mjs: parse error reading ${corePath}: ${parseErr.message}`);
+      console.error(`speak.mjs: parse error reading ${corePath}: ${parseErr.message}`);
     }
   }
 
@@ -85,7 +85,7 @@ export function speak(agentName, text, opts = {}) {
   const piperBin = opts.piperBin || 'piper';
   const outputPath = opts.outputPath || resolve(
     PROJECT_DIR, 'pm', 'media',
-    `${Date.now()}-${agentName.replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`
+    `${Date.now()}-${agentName.replace(/[/\\]/g, '').replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`
   );
 
   // Ensure output directory exists
@@ -112,24 +112,21 @@ const __isMainModule = process.argv[1] && resolve(process.argv[1]) === __filenam
 if (__isMainModule) {
   const args = process.argv.slice(2);
 
-  // Parse --output flag
+  // First positional arg is agent name
+  const agent = args[0];
+
+  // Parse remaining args for --output flag and text
   let outputPath = null;
   const textParts = [];
-  let i = 0;
-  while (i < args.length) {
+  for (let i = 1; i < args.length; i++) {
     if (args[i] === '--output' && i + 1 < args.length) {
       outputPath = resolve(args[i + 1]);
-      i += 2;
-    } else if (i === 0) {
-      // First positional arg is agent name
-      i++;
+      i++; // skip the value
     } else {
       textParts.push(args[i]);
-      i++;
     }
   }
 
-  const agent = args[0];
   const text = textParts.join(' ').trim();
 
   if (!agent || !text) {
