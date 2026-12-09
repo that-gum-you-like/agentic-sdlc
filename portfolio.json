@@ -251,6 +251,14 @@
       ],
       "path": "/home/bryce/nels-workshop",
       "cadence": "continuous"
+    },
+    {
+      "name": "drone-lab",
+      "owner": "self",
+      "stage": "build",
+      "description": "Drone and robotics learning lab: first goal is a two-drone (spotter + dropper) water-balloon hackathon with a friend.",
+      "path": "/home/bryce/drone-lab",
+      "cadence": "as-needed"
     }
   ]
 }
