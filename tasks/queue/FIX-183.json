@@ -11,15 +11,16 @@
   "tags": [
     "auto-fix"
   ],
-  "description": "Drain PR #183 (branch `agent/drain/OS-curriculum-v2-conformance-133`) was NOT merged by pr-auto-review (llm-rejected).\nRepair it ON THE EXISTING BRANCH — do NOT create a new branch or a second PR:\n1. `git fetch origin agent/drain/OS-curriculum-v2-conformance-133 && git checkout agent/drain/OS-curriculum-v2-conformance-133`\n2. Address EVERY reason below.\n3. Run `npm test` until green.\n4. Commit and `git push origin agent/drain/OS-curriculum-v2-conformance-133` — the reviewer re-reviews at the new SHA.\n\n## Rejection reasons (verbatim)\n- [major] CLI argument parsing bug: In agents/speak.mjs line 118-135, the CLI parsing logic incorrectly handles the --output flag by skipping the first positional argument (agent name) but then doesn't properly extract the agent name from args[0] — the code increments i++ on line 121 but then never uses the extracted agent value. This would cause the agent variable to be undefined. — Reframe: Fix the CLI parsing logic to properly extract agent name from args[0] before processing flags, or use a proper argument parser library.\n- [major] Missing executable permission on stub piper: In tests/speak.test.mjs line 92, the stub piper script is created without executable permissions, which would cause execSync() to fail when trying to run it. — Reframe: Add chmodSync(piperPath, 0o755) after writing the stub script to make it executable.\n- [minor] Inconsistent error handling: In agents/speak.mjs line 49 and 62, debug messages use console.debug which may not be visible in all environments, while CLI errors use console.error. — Reframe: Use consistent logging approach (either structured logging or remove debug messages entirely for production code).\n- [minor] Hardcoded path separator: In agents/speak.mjs line 85, the agent name sanitization uses regex /[^a-zA-Z0-9_-]/g which assumes Unix-style filenames but doesn't account for Windows path separators. — Reframe: Use a more robust sanitization that also removes path separators or use path.basename() for safety.",
-  "attempts": 2,
-  "status": "pending",
+  "description": "Drain PR #183 (branch `agent/drain/OS-curriculum-v2-conformance-133`) was NOT merged by pr-auto-review (llm-rejected).\nRepair it ON THE EXISTING BRANCH — do NOT create a new branch or a second PR:\n1. `git fetch origin agent/drain/OS-curriculum-v2-conformance-133 && git checkout agent/drain/OS-curriculum-v2-conformance-133`\n2. Address EVERY reason below.\n3. Run `npm test` until green.\n4. Commit and `git push origin agent/drain/OS-curriculum-v2-conformance-133` — the reviewer re-reviews at the new SHA.\n\n## Rejection reasons (verbatim)\n- [major] Incorrect CLI argument handling: In agents/speak.mjs line 135, the CLI passes `outputPath` directly to `speak()` but the function expects an options object — this will cause the CLI to fail with TypeError\n- [major] Missing error handling for execSync: In agents/speak.mjs line 96-100, execSync is called without try/catch — if piper fails, the error won't be caught and handled properly\n- [minor] Inconsistent path handling: In agents/speak.mjs line 85, agent name sanitization uses regex but doesn't handle empty strings or very long names that could exceed filesystem limits",
+  "attempts": 3,
+  "status": "blocked",
   "fixFor": {
     "pr": 183,
     "branch": "agent/drain/OS-curriculum-v2-conformance-133",
-    "headSha": "1137a24d3747787578cce5f77ac0b1ad707bea3d",
+    "headSha": "c7e6d04fd6f0c3ecd296984739a7b7bbc2348f45",
     "sourceTask": "OS-curriculum-v2-conformance-133",
     "rejectionKind": "llm-rejected"
   },
-  "refreshedAt": "2026-11-14T00:55:13.078Z"
+  "refreshedAt": "2026-12-09T16:58:08.474Z",
+  "blockedReason": "needs-human: PR #183 rejected 3x (llm-rejected) — the drain will not retry it"
 }
