@@ -398,3 +398,72 @@ To verify nothing is stuck:
 ```bash
 node agents/pr-auto-review.mjs list-flagged   # should be empty
 ```
+
+## 13. Hermes sandbox isolation (runtime-state-isolation RS-601..604)
+
+Hermes Docker sandboxes must never mount `/home/bryce`, an ancestor, or a live checkout read-write (a root-run container once did, and left root-owned files in `~/agentic-sdlc`).
+
+- **Config**: `~/.hermes/config.yaml` has `terminal.docker_mount_cwd_to_workspace: false`. With that, `/workspace` in a sandbox is `~/.hermes/sandboxes/docker/<name>/workspace`, a dedicated directory, not the live tree.
+- **Guard**: `node agents/hermes-config-guard.mjs [config.yaml] [--cwd dir]` exits 1 naming the offending key, value and fix (flag true with cwd at home/checkout, or an rw `docker_volumes` entry of home/a checkout). Read-only; a missing config passes with a note. Runs in `health-check.mjs` as `hermes-config` (down on exposure).
+- **Doctor**: `node agents/checkout-doctor.mjs [--json]` inspects running `hermes-*` containers' Mounts for rw home/ancestor/checkout. `health-check.mjs` reports it as `hermes-containers` and alerts once per exposed container-id set. Fix: stop and recreate the container after correcting the config. Docker unavailable or no containers is a note.
+- **Collecting sandbox output**: work leaves a sandbox only through git. Push a feature branch and open a PR from inside the sandbox. For unpushed work use the bundle fallback: `git -C <sandbox workspace> bundle create /tmp/out.bundle <branch>`, then `git fetch /tmp/out.bundle <branch>` in a worktree and `chown` the files to the human user. Never copy files into a live checkout. The live checkout's `git status --porcelain` must be unchanged by sandbox activity (covered by `tests/hermes-config-guard.test.mjs`).
+
+## 14. Guarded update, checkout doctor, no-root drain (runtime-state-isolation RS-1xx..3xx)
+
+- **Archive**: `queue-drainer.mjs archive` stamps `archived_at` in the task file in `tasks/queue/`; nothing moves. `status` hides archived tasks from the Completed line (`--all` shows them). A legacy `tasks/completed/` is read for counts only. Restore it once with `node agents/migrate-task-archive.mjs [--dry-run]` (conflicts go to `<stateDir>/migration/task-archive-conflicts/`; it prints the command a human runs to remove the legacy dir).
+- **Daily update**: `agents/sdlc-update.mjs` replaces the bare `git pull --ff-only`. It fast-forwards only when that is guaranteed to succeed, otherwise sends ONE alert per cause (`sdlc-update:<cause>`) naming the colliding paths, and alerts on drift (> 5 commits behind). It never stashes, resets, checks out, cleans or chowns. `--dry-run` classifies without pulling or alerting.
+- **Install the unit** (human step, outside the repo): `node agents/sdlc-update.mjs --render-unit > ~/.config/systemd/user/sdlc-update.service && systemctl --user daemon-reload`. The template is `agents/templates/systemd/sdlc-update.service.template`; the timer (04:00) is unchanged. `scheduler-install.mjs` does not manage this unit.
+- **Doctor**: `node agents/checkout-doctor.mjs [--json] [--repo <path>]` is read-only; it lists foreign-owned and stray paths and prints the `sudo chown` command for a human. Exit 1 when there are findings.
+- **No root**: `hermes-drain.sh` and `drain-supervisor.mjs` exit 98 when run as uid 0 (dry-run included). Use the user-level units.
+
+## 15. Where runtime state lives (runtime-state-isolation)
+
+Agent memory is **not** written into the git checkout. The tracked
+`agents/<agent>/memory/*.json` files are frozen **seeds** (read-only fallback); every runtime
+read/write goes to the per-project state directory, so the live checkout stays clean and a
+drain-clone `reset --hard` can never delete a lesson.
+
+```
+~/.local/state/sdlc/<project>/            # default; $XDG_STATE_HOME and $SDLC_STATE_DIR override
+├── memory/<agent>/{core,long-term,medium-term,recent,compost,vectors}.json
+├── memory/<agent>/.lock/                 # advisory lock (mkdir; stale after 10 min)
+├── memory-audit.jsonl                    # one line per save (CV-REQ-072 format)
+├── versions/<date>/                      # timer snapshots (`version-snapshot.mjs snapshot`)
+├── behavior-baselines.json               # live baseline (`test-behavior.mjs --baseline`)
+└── migration/                            # manifest + pre-migration snapshot (one-shot)
+```
+
+| Question | Answer |
+|---|---|
+| Roll everything back | `SDLC_STATE_DIR=legacy` (old in-tree behaviour; state dir and seeds are both kept) |
+| Move the state dir | `SDLC_STATE_DIR=/some/path` in the unit env (the dir must be owned by you; a foreign-owned dir is refused) |
+| Does the drain worker see it? | Yes: `hermes-drain.sh` exports the HOST `SDLC_STATE_DIR` to the worker; `pr-auto-review` recall reads it too |
+| How does memory reach git? | `memory-publish.mjs`, timer `memory-publish-weekly` (Sun 23:45): one PR `chore(memory): weekly memory publish <date>` containing only changed layers |
+| Reviewing the publish PR | Read the diff, merge by hand. It is scrubbed (pii-scrub + secrets patterns); a hit refuses the whole publish and alerts once. It is never self-merged and never touches the live checkout |
+| Skip / dry run | `node agents/memory-publish.mjs --dry-run` lists the layers that would be published |
+
+### Scheduler cycles leave the checkout clean (RS-401..403, RS-302)
+
+- **Cleanliness test**: `tests/runtime-state-isolation.test.mjs` runs `rem-sleep`, `version-snapshot snapshot`, `rag-indexer` and the daily/weekly/monthly cycles in a fixture repo with `SDLC_STATE_DIR` set and asserts `git status --porcelain` is empty; a failure names the script that must move its writes. To keep that true, three writers were moved: timer snapshots go to `<stateDir>/versions/` (only `version-snapshot.mjs snapshot --publish` writes the tracked `agents/versions/` and appends AGENT.md version history, for a PR), the live behavior baseline is `<stateDir>/behavior-baselines.json` (the tracked `agents/behavior-baselines.json` is the seed; `test-behavior.mjs --baseline --publish` rewrites it), and `weekly-review` reads the state-dir snapshot dir for its "AGENT.md changed?" check. `queue-drainer archive` is manual (no timer) and stamps `archived_at` in the task files in place; its own test asserts it moves, deletes and creates nothing.
+- **Trespass guard stays strict**: `drain-trespass-guard.sh` has no allowlist. A tracked file changed mid-drain is restored with its patch saved (rc 97 path); a state-dir write is invisible to it.
+- **Review**: `pr-auto-review` is unaffected by the state dir (`hardGate` passes with `SDLC_STATE_DIR` unset, `legacy` or pointing nowhere). `agents/*/memory/**` is not guardrail surface, so `chore(memory):` publish PRs get an ordinary review; the publisher has no merge call and the PR is merged by hand.
+- **Health check**: `health-check.mjs` runs the checkout doctor (`checkout-hygiene`): any foreign-owned or unreadable path, or a foreign-owned state dir, raises one `blocker` notification per path set (a new set re-alerts) with the human `sudo chown` command.
+- **Gateway guard**: `scheduler-install.mjs install` writes `~/.config/systemd/user/hermes-gateway.service.d/10-sdlc-config-guard.conf` (only when `hermes-gateway.service` exists) adding `ExecStartPre=<node> agents/hermes-config-guard.mjs`. It applies at the gateway's next restart (the installer never restarts it); if the config exposes the home or a checkout the gateway refuses to start and `journalctl --user -u hermes-gateway` names the key. The gateway unit itself is untouched.
+- **Stable node path**: generated units (`scheduler-install.mjs`, `sdlc-update.mjs --render-unit`) now embed `/home/linuxbrew/.linuxbrew/bin/node` instead of the version-pinned `Cellar/node/<ver>/bin/node` path, which breaks on `brew upgrade node`. Re-run `scheduler-install.mjs install` and the `--render-unit` step once to refresh existing units.
+
+### One-shot migration (this host, run once)
+
+```bash
+cd ~/agentic-sdlc && git pull --ff-only              # after the PR is merged
+node agents/migrate-runtime-state.mjs --dry-run      # prints the plan, writes nothing
+node agents/migrate-runtime-state.mjs                # copies, sha256-verifies, writes manifest
+```
+
+It copies every seed into the state dir and verifies each sha256, merges the lessons rescued
+in `state-archive/2026-11-12/` (PR #164) by entry id (so none is lost), and writes
+`migration/runtime-state-manifest.json` only if everything verified. It never deletes or edits
+a seed, never overwrites a state file, and is idempotent. Exit code 1 means a verification
+failure: nothing was flipped and the seeds are intact.
+
+`vectors.json` is derived: it is gitignored and rebuilt into the state dir by the semantic
+indexer; the old tracked copy is simply dropped from git.

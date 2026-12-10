@@ -14,12 +14,16 @@
  */
 
 import { readFileSync, existsSync, readdirSync, statfsSync } from 'fs';
-import { resolve } from 'path';
+import { resolve, dirname } from 'path';
+import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 
 import { loadConfig } from './load-config.mjs';
 import { logCapabilityUsage } from './capability-logger.mjs';
 import { checkEgress } from './net-doctor.mjs';
+import { checkHermesConfig, FIX as HERMES_CONFIG_FIX } from './hermes-config-guard.mjs';
+import { checkContainerMounts, diagnose } from './checkout-doctor.mjs';
+import { triggerNotificationOnce } from './notify.mjs';
 
 const QUEUE_DEPTH_WARN = 50;
 const DISK_FREE_DEGRADED_PCT = 15;
@@ -176,11 +180,20 @@ export function checkCycles(config, history, now = new Date()) {
   return { name: 'cycles', status: 'ok', detail: 'daily, weekly, monthly within cadence' };
 }
 
-function checkQueue(config) {
+export function checkQueue(config) {
   if (!existsSync(config.tasksDir)) {
     return { name: 'queue', status: 'ok', detail: 'tasks/queue not present (no queue in use)' };
   }
-  const depth = readdirSync(config.tasksDir).filter(f => f.endsWith('.json')).length;
+  // Open work only: finished tasks stay in tasks/queue (status completed/done) and are
+  // stamped archived_at in place (runtime-state-isolation RS-101), so counting every file
+  // would warn forever.
+  const depth = readdirSync(config.tasksDir).filter(f => {
+    if (!f.endsWith('.json')) return false;
+    try {
+      const t = JSON.parse(readFileSync(resolve(config.tasksDir, f), 'utf8'));
+      return !(t.archived_at || t.status === 'completed' || t.status === 'done');
+    } catch { return true; }
+  }).length;
   if (depth > QUEUE_DEPTH_WARN) {
     return { name: 'queue', status: 'degraded', detail: `queue depth ${depth} exceeds ${QUEUE_DEPTH_WARN}` };
   }
@@ -239,6 +252,62 @@ function checkCron() {
     return { name: 'cron', status: 'ok', detail: `evidence found at ${found}` };
   }
   return { name: 'cron', status: 'degraded', detail: 'no OpenClaw cron config or report found (best-effort check)' };
+}
+
+/** RS-REQ-063: Hermes config must not let a sandbox mount the home or a live checkout rw. */
+export function checkHermesSandboxConfig(opts = {}) {
+  let r;
+  try { r = checkHermesConfig(opts); } catch (e) {
+    return { name: 'hermes-config', status: 'degraded', detail: `guard failed to run: ${e.message}` };
+  }
+  if (!r.ok) return { name: 'hermes-config', status: 'down', detail: `${r.failures.map(f => `${f.key}=${f.value}`).join('; ')} — ${HERMES_CONFIG_FIX}` };
+  return { name: 'hermes-config', status: 'ok', detail: r.notes[0] || 'sandbox mounts isolated' };
+}
+
+/**
+ * RS-REQ-064: running hermes-* containers must not mount home/checkouts rw.
+ * Alerts once per exposed container-id set (a new set re-alerts).
+ */
+export function checkHermesContainers({ mounts = {}, notify = triggerNotificationOnce, notifyOpts } = {}) {
+  let r;
+  try { r = checkContainerMounts(mounts); } catch (e) {
+    return { name: 'hermes-containers', status: 'degraded', detail: `doctor failed to run: ${e.message}` };
+  }
+  if (!r.exposed.length) return { name: 'hermes-containers', status: 'ok', detail: r.notes[0] || `${r.containers.length} container(s), mounts clean` };
+  const ids = [...new Set(r.exposed.map(e => e.container))].sort();
+  const detail = `${r.exposed.map(e => `${e.name} mounts ${e.source} rw`).join('; ')} — ${r.exposed[0].fix}`;
+  notify(`hermes-containers-exposed:${ids.join(',')}`, 'blocker', `Hermes sandbox exposed: ${detail}`, notifyOpts);
+  return { name: 'hermes-containers', status: 'down', detail };
+}
+
+/**
+ * RS-REQ-041: foreign-owned (e.g. root-owned) paths in the live checkout, or a foreign-owned
+ * state dir, raise the existing notification once per path set (a new set re-alerts).
+ * Read-only: runs checkout-doctor's diagnose and never touches the tree.
+ */
+export function checkCheckoutHygiene({ repo, stateDir, run = diagnose, notify = triggerNotificationOnce, notifyOpts, diagnoseOpts = {} } = {}) {
+  let r;
+  try {
+    r = run({
+      repo: repo ?? resolve(dirname(fileURLToPath(import.meta.url)), '..'),
+      stateDir: stateDir ?? process.env.SDLC_STATE_DIR ?? loadConfig().stateDir,
+      ...diagnoseOpts,
+    });
+  } catch (e) {
+    return { name: 'checkout-hygiene', status: 'degraded', detail: `doctor failed to run: ${e.message}` };
+  }
+  const paths = [
+    ...r.foreign.map(f => f.path),
+    ...r.unreadable.map(u => u.path),
+    ...(r.stateDir && !r.stateDir.ok ? [`state-dir:${r.stateDir.path}`] : []),
+  ].sort();
+  if (!paths.length) return { name: 'checkout-hygiene', status: 'ok', detail: 'no foreign-owned or unreadable paths' };
+  const fix = r.foreign[0]?.command || r.stateDir?.command || 'node agents/checkout-doctor.mjs';
+  const shown = paths.slice(0, 5).join(', ') + (paths.length > 5 ? ` (+${paths.length - 5} more)` : '');
+  const detail = `${paths.length} foreign-owned/unreadable path(s): ${shown} — human fix: ${fix}`;
+  const key = `checkout-foreign:${createHash('sha256').update(paths.join('\n')).digest('hex').slice(0, 16)}`;
+  try { notify(key, 'blocker', `Checkout hygiene: ${detail}`, notifyOpts); } catch { /* alert delivery never fails the check */ }
+  return { name: 'checkout-hygiene', status: 'down', detail };
 }
 
 /**
@@ -301,6 +370,9 @@ export async function runHealthCheck(opts = {}) {
     egress = () => checkEgress({ timeoutMs: EGRESS_TIMEOUT_MS }),
     cycleHistory,
     now,
+    hermesConfig = {},
+    hermesContainers = {},
+    checkoutHygiene = {},
   } = opts;
   const config = loadConfig();
 
@@ -310,6 +382,9 @@ export async function runHealthCheck(opts = {}) {
     checkDisk(config),
     checkCron(config),
     checkCycles(config, cycleHistory, now),
+    checkHermesSandboxConfig(hermesConfig),
+    checkHermesContainers(hermesContainers),
+    checkCheckoutHygiene(checkoutHygiene),
     await checkEgressHealth(egress),
   ];
 

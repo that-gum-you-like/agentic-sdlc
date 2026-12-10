@@ -8,7 +8,7 @@
  * Run: node tests/hermes-drain.test.mjs
  */
 
-import { readFileSync, existsSync, statSync, constants, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { readdirSync, readFileSync, existsSync, statSync, constants, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import { accessSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { tmpdir } from 'os';
@@ -388,6 +388,47 @@ test('a task the worker gave up on is skipped next time, not re-picked forever (
   } finally { f.cleanup(); }
   const src = readFileSync(script, 'utf8');
   assert(/DRAIN: \(skipped\|blocked\) \$TASK_ID/.test(src) && />> "\$SKIP_LEDGER"/.test(src), 'a give-up is recorded in the ledger');
+});
+
+test('uid 0 -> rc 98, no mutex/clone/log created, message names the user-level unit (RS-REQ-042)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rs-root-'));
+  try {
+    for (const args of [[], ['--dry-run']]) {
+      let status = 0, stderr = '';
+      try {
+        execFileSync('bash', [script, ...args], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, SDLC_TEST_UID: '0', SDLC_REPO: dir, SDLC_LOCK_DIR: join(dir, 'lock.d'), SDLC_DRAIN_CLONE: join(dir, 'clone') } });
+      } catch (e) { status = e.status; stderr = String(e.stderr); }
+      assert(status === 98, `rc ${status} for ${args.join(' ') || 'normal'}`);
+      assert(/systemctl --user/.test(stderr), 'names the user-level unit');
+    }
+    assert(readdirSync(dir).length === 0, `files created: ${readdirSync(dir)}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// --- runtime-state-isolation RS-REQ-013 ------------------------------------------------------
+test('worker env contains SDLC_STATE_DIR (host state dir, resolved from the HOST repo config)', () => {
+  const s = readFileSync(script, 'utf8');
+  assert(/SDLC_PROJECT_DIR="\$DRAIN_CLONE" SDLC_STATE_DIR="\$HOST_STATE_DIR"/.test(s), 'worker invocation must export the host SDLC_STATE_DIR next to the clone SDLC_PROJECT_DIR');
+  assert(/SDLC_PROJECT_DIR="\$REPO" node .*load-config\.mjs/.test(s), 'state dir must be resolved from the HOST repo, not the clone');
+});
+
+test('clone memory write leaves clone clean; recall survives clone reset', () => {
+  const base = mkdtempSync(join(tmpdir(), 'rs-drain-'));
+  try {
+    const clone = join(base, 'clone'); const state = join(base, 'state');
+    mkdirSync(join(clone, 'agents', 'ag', 'memory'), { recursive: true });
+    writeFileSync(join(clone, 'agents', 'project.json'), JSON.stringify({ name: 'drain-fixture', agents: ['ag'] }));
+    writeFileSync(join(clone, '.gitignore'), 'pm/\n'); // runtime pm/ is ignored in every real project
+    const g = (...a) => execFileSync('git', ['-C', clone, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+    g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'init');
+    const env = { ...process.env, SDLC_PROJECT_DIR: clone, SDLC_STATE_DIR: state };
+    const mm = join(root, 'agents', 'memory-manager.mjs');
+    execFileSync('node', [mm, 'record', 'ag', 'recent', 'worker lesson survives'], { cwd: clone, env, encoding: 'utf8' });
+    assert(g('status', '--porcelain').trim() === '', 'memory write must leave the clone clean');
+    g('reset', '--hard'); g('clean', '-fdq');
+    const out = execFileSync('node', [mm, 'recall', 'ag'], { cwd: clone, env, encoding: 'utf8' });
+    assert(/worker lesson survives/.test(out), 'lesson must survive the next pass reset');
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 // Summary LAST (bug 2026-11-09): a test declared after it could fail without failing the suite.

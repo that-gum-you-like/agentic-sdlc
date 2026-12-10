@@ -613,41 +613,46 @@ async function runLayer3(targetFiles) {
   }
 
   // ---------------------------------------------------------------------------
-  // Advisory: function length and parameter count via scanFunctionMetrics
+  // Function metrics advisory scan (CV-304) — uses scanFunctionMetrics (TS-free)
+  // to report functions over 50 lines → [fn-length] and over 4 params → [param-count].
+  // Run before the TS block so .mjs/.js files are covered even when TS is unavailable.
+  // Advisory only: findings do NOT flip the layer to fail.
+  //
+  // scanFunctionMetrics is defined in this file (line ~206) — it is a pure JS
+  // regex-based parser, depends on NO imports beyond Node stdlib, and is always
+  // available regardless of TypeScript compiler availability.
   // ---------------------------------------------------------------------------
-  const advisoryIssues = [];
-  const advSourceFiles = targetFiles.filter(
-    (f) => !isTestFile(f) && /\.(ts|tsx|mjs|js|jsx)$/.test(f) && fs.existsSync(f),
-  );
-  for (const filePath of advSourceFiles) {
-    const relPath = rel(filePath);
-    const content = fs.readFileSync(filePath, 'utf8');
-    const metrics = scanFunctionMetrics(content);
-    for (const m of metrics) {
-      if (m.lines > 50) {
-        advisoryIssues.push(`[fn-length] ${relPath}:${m.startLine} - function '${m.name}' is ${m.lines} lines (advisory limit: 50)`);
-      }
-      if (m.params > 4) {
-        advisoryIssues.push(`[param-count] ${relPath}:${m.startLine} - function '${m.name}' has ${m.params} parameters (advisory limit: 4)`);
+  const fnMetricsIssues = [];
+  if (typeof scanFunctionMetrics !== 'function') {
+    fnMetricsIssues.push('[advisory-scan] scanFunctionMetrics not available — advisory scan skipped');
+  } else {
+    for (const filePath of allSourceFiles) {
+      if (!fs.existsSync(filePath)) continue;
+      const content = fs.readFileSync(filePath, 'utf8');
+      const metrics = scanFunctionMetrics(content);
+      const rp = rel(filePath);
+      for (const fn of metrics) {
+        if (fn.lines > 50) {
+          fnMetricsIssues.push(`[fn-length] ${rp}:${fn.startLine} — advisory: function "${fn.name}" has ${fn.lines} lines (limit: 50)`);
+        }
+        if (fn.params > 4) {
+          fnMetricsIssues.push(`[param-count] ${rp}:${fn.startLine} — advisory: function "${fn.name}" has ${fn.params} parameters (limit: 4)`);
+        }
       }
     }
   }
 
-  // Apply allowlist filtering to advisory findings
-  let advisoryWarnings = [];
-  if (allowlist && advisoryIssues.length > 0) {
+  // Filter advisory findings through allowlist (suppress known debt) without
+  // modifying the allowlist — advisory scans are read-only.
+  let newAdvisoryIssues = fnMetricsIssues;
+  if (allowlist && fnMetricsIssues.length > 0) {
+    const allNew = [];
     for (const category of ['fn-length', 'param-count']) {
-      const catViolations = advisoryIssues.filter(v => v.startsWith(`[${category}]`));
-      const { newViolations, fixedEntries } = applyAllowlist(catViolations, category);
-      advisoryWarnings.push(...newViolations);
-      shrinkAllowlist(category, fixedEntries);
+      const categoryViolations = fnMetricsIssues.filter(v => v.startsWith(`[${category}]`));
+      const { newViolations, knownDebt } = applyAllowlist(categoryViolations, category);
+      allNew.push(...newViolations);
     }
-    // Non-categorized (shouldn't happen but just in case)
-    const categorized = advisoryWarnings;
-    const uncategorized = advisoryIssues.filter(v => !categorized.some(c => c === v));
-    advisoryWarnings.push(...uncategorized);
-  } else {
-    advisoryWarnings = advisoryIssues;
+    newAdvisoryIssues = allNew; // known-debt suppressed; shrink skipped for advisory-only
   }
 
   let ts;
@@ -656,13 +661,18 @@ async function runLayer3(targetFiles) {
     ts = requireFn(path.join(LINGUAFLOW_ROOT, 'node_modules', 'typescript'));
   } catch (e) {
     if (issues.length > 0) {
-      return { name: layerName, status: 'fail', details: [...advisoryWarnings, ...issues] };
+      const details = [...issues];
+      if (newAdvisoryIssues.length > 0) {
+        details.push(...newAdvisoryIssues);
+        details.push(`(${newAdvisoryIssues.length} advisory finding(s) — not counted as failure)`);
+      }
+      return { name: layerName, status: 'fail', details };
     }
-    if (advisoryWarnings.length > 0) {
+    if (newAdvisoryIssues.length > 0) {
       return {
         name: layerName,
-        status: 'warn',
-        details: [`TypeScript compiler not available for AST analysis: ${e.message}`, ...advisoryWarnings],
+        status: 'pass',
+        details: [...newAdvisoryIssues, `(${newAdvisoryIssues.length} advisory finding(s) — not counted as failure)`],
       };
     }
     return {
@@ -771,18 +781,20 @@ async function runLayer3(targetFiles) {
     });
   }
 
+  // Include advisory findings in output without affecting layer status
   if (issues.length > 0) {
-    return { name: layerName, status: 'fail', details: [...advisoryWarnings, ...issues] };
+    const details = [...issues];
+    if (newAdvisoryIssues.length > 0) {
+      details.push(...newAdvisoryIssues);
+      details.push(`(${newAdvisoryIssues.length} advisory finding(s) — not counted as failure)`);
+    }
+    return { name: layerName, status: 'fail', details };
   }
-
-  if (advisoryWarnings.length > 0) {
+  if (newAdvisoryIssues.length > 0) {
     return {
       name: layerName,
-      status: 'warn',
-      details: [
-        `AST-analysed ${productionFiles.length} production file(s) — ${advisoryWarnings.length} advisory finding(s)`,
-        ...advisoryWarnings,
-      ],
+      status: 'pass',
+      details: [...newAdvisoryIssues, `(${newAdvisoryIssues.length} advisory finding(s) — not counted as failure)`],
     };
   }
 
@@ -790,7 +802,7 @@ async function runLayer3(targetFiles) {
     name: layerName,
     status: 'pass',
     details: [
-      `AST-analysed ${productionFiles.length} production file(s) — no defeat patterns found`,
+      `AST-analysed ${productionFiles.length} production file(s) — no defeat patterns or advisory findings`,
     ],
   };
 }

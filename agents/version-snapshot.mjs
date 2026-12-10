@@ -13,6 +13,8 @@ import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 import { loadConfig } from './load-config.mjs';
+import { writeAtomic } from './memory-store.mjs';
+import { memoryDir, LEGACY } from './state-dir.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -30,12 +32,21 @@ const VERSIONS_DIR = resolve(AGENTS_DIR, 'versions');
  * @param {string} agentsDir - Root agents directory
  * @returns {string[]} Sorted list of .json filenames
  */
-function memoryFilesFor(agent, agentsDir) {
-  const memoryDir = resolve(agentsDir, agent, 'memory');
-  if (!existsSync(memoryDir)) return [];
-  return readdirSync(memoryDir)
-    .filter(f => f.endsWith('.json'))
-    .sort();
+function memoryFilesFor(agent, agentsDir, stateDir = LEGACY) {
+  const list = dir => (existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')) : []);
+  const seeds = list(resolve(agentsDir, agent, 'memory'));
+  // Live memory is in the state dir (derived vectors.json is never snapshotted from there)
+  const live = stateDir === LEGACY ? [] : list(memoryDir(agent, { stateDir, agentsDir })).filter(f => f !== 'vectors.json');
+  return [...new Set([...seeds, ...live])].sort();
+}
+
+/**
+ * Where live memory is read/written. An explicit agentsDir (tests, tools) without
+ * an explicit stateDir means "that directory is the whole world": legacy layout.
+ */
+function resolveStateOpt(opts) {
+  if (opts.stateDir) return opts.stateDir;
+  return opts.agentsDir ? LEGACY : config.stateDir;
 }
 
 /**
@@ -145,7 +156,11 @@ function appendVersionHistoryEntry(agent, agentsDir, prevSnapshotDir, date) {
 function snapshot(opts = {}) {
   const agents = (opts.agents && opts.agents.length > 0) ? opts.agents : AGENTS;
   const agentsDir = opts.agentsDir || AGENTS_DIR;
-  const versionsDir = resolve(agentsDir, 'versions');
+  const stateDir = resolveStateOpt(opts);
+  // RS-REQ-050: timers snapshot into the state dir; only `--publish` (a human/PR step)
+  // writes the tracked agents/versions/ and appends version-history entries to AGENT.md.
+  const publish = opts.publish === true || stateDir === LEGACY;
+  const versionsDir = publish ? resolve(agentsDir, 'versions') : resolve(stateDir, 'versions');
 
   const date = new Date().toISOString().split('T')[0];
   const snapshotDir = join(versionsDir, date);
@@ -167,7 +182,7 @@ function snapshot(opts = {}) {
 
   // Version history: append entry for each changed AGENT.md (CV-251)
   const prevDate = previousSnapshotDate(versionsDir, date);
-  if (prevDate) {
+  if (publish && prevDate) {
     const prevSnapshotDir = join(versionsDir, prevDate);
     for (const agent of agents) {
       appendVersionHistoryEntry(agent, agentsDir, prevSnapshotDir, date);
@@ -176,12 +191,13 @@ function snapshot(opts = {}) {
 
   // Copy memory/*.json files
   for (const agent of agents) {
-    const memFiles = memoryFilesFor(agent, agentsDir);
+    const memFiles = memoryFilesFor(agent, agentsDir, stateDir);
     if (memFiles.length > 0) {
       const memSnapshotDir = join(snapshotDir, 'memory', agent);
       if (!existsSync(memSnapshotDir)) mkdirSync(memSnapshotDir, { recursive: true });
       for (const memFile of memFiles) {
-        const src = resolve(agentsDir, agent, 'memory', memFile);
+        const stateSrc = stateDir === LEGACY ? null : join(memoryDir(agent, { stateDir, agentsDir }), memFile);
+        const src = stateSrc && existsSync(stateSrc) ? stateSrc : resolve(agentsDir, agent, 'memory', memFile);
         const dest = join(memSnapshotDir, memFile);
         copyFileSync(src, dest);
         console.log(`  📸 ${agent}/memory/${memFile} → versions/${date}/memory/${agent}/${memFile}`);
@@ -191,16 +207,17 @@ function snapshot(opts = {}) {
     }
   }
 
-  console.log(`\n✅ Snapshot saved to agents/versions/${date}/`);
+  console.log(`\n✅ Snapshot saved to ${publish ? 'agents/versions' : versionsDir}/${date}/`);
 }
 
 function list() {
-  if (!existsSync(VERSIONS_DIR)) {
+  const roots = [VERSIONS_DIR, ...(config.stateDir && config.stateDir !== LEGACY ? [resolve(config.stateDir, 'versions')] : [])].filter(existsSync);
+  if (roots.length === 0) {
     console.log('No snapshots found.');
     return;
   }
 
-  const snapshots = readdirSync(VERSIONS_DIR).filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f)).sort();
+  const snapshots = [...new Set(roots.flatMap(r => readdirSync(r).filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f))))].sort();
   if (snapshots.length === 0) {
     console.log('No snapshots found.');
     return;
@@ -208,7 +225,7 @@ function list() {
 
   console.log('📋 Agent Version Snapshots:');
   for (const s of snapshots) {
-    const files = readdirSync(join(VERSIONS_DIR, s)).filter(f => f.endsWith('.md'));
+    const files = readdirSync(join(roots.find(r => existsSync(join(r, s))), s)).filter(f => f.endsWith('.md'));
     console.log(`  ${s} (${files.length} agents)`);
   }
 }
@@ -216,8 +233,10 @@ function list() {
 function restore(date, opts = {}) {
   const agents = (opts.agents && opts.agents.length > 0) ? opts.agents : AGENTS;
   const agentsDir = opts.agentsDir || AGENTS_DIR;
-  const versionsDir = resolve(agentsDir, 'versions');
-  const snapshotDir = join(versionsDir, date);
+  const stateDir = resolveStateOpt(opts);
+  // State-dir snapshots (timer-written) win over tracked published ones for the same date.
+  const stateSnap = stateDir === LEGACY ? null : join(stateDir, 'versions', date);
+  const snapshotDir = stateSnap && existsSync(stateSnap) ? stateSnap : join(resolve(agentsDir, 'versions'), date);
 
   if (!existsSync(snapshotDir)) {
     const msg = `Snapshot ${date} not found. Use 'list' to see available snapshots.`;
@@ -256,12 +275,14 @@ function restore(date, opts = {}) {
       const agentMemSrcDir = join(snapshotDir, 'memory', agent);
       if (existsSync(agentMemSrcDir)) {
         const memFiles = readdirSync(agentMemSrcDir).filter(f => f.endsWith('.json'));
-        const destMemDir = resolve(agentsDir, agent, 'memory');
-        if (!existsSync(destMemDir)) mkdirSync(destMemDir, { recursive: true });
+        // Restore writes the STATE dir, never the tracked seed (RS-REQ-014)
+        const destMemDir = memoryDir(agent, { stateDir, agentsDir });
+        if (!existsSync(destMemDir)) mkdirSync(destMemDir, { recursive: true, mode: 0o700 });
         for (const memFile of memFiles) {
           const src = join(agentMemSrcDir, memFile);
           const dest = join(destMemDir, memFile);
-          copyFileSync(src, dest);
+          if (stateDir === LEGACY) copyFileSync(src, dest);
+          else writeAtomic(dest, readFileSync(src));
           console.log(`  🔄 Restored ${agent}/memory/${memFile} from ${date}`);
         }
       }
@@ -282,7 +303,7 @@ if (__isMainModule) {
 
   switch (cmd) {
     case 'snapshot':
-      snapshot();
+      snapshot({ publish: args.includes('--publish') });
       break;
     case 'list':
       list();
@@ -294,7 +315,8 @@ if (__isMainModule) {
       break;
     default:
       console.log(`Usage:
-  version-snapshot.mjs snapshot       # Save current AGENT.md + memory files
+  version-snapshot.mjs snapshot       # Save current AGENT.md + memory files (state dir)
+  version-snapshot.mjs snapshot --publish # ...into tracked agents/versions/ (for a PR)
   version-snapshot.mjs list           # List all snapshots
   version-snapshot.mjs restore <date> # Restore AGENT.md from a snapshot
   version-snapshot.mjs restore <date> --memory # Restore AGENT.md + memory`);

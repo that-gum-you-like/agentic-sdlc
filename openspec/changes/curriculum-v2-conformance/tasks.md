@@ -1015,7 +1015,7 @@ Capability: autonomous-path-gates. Edits the machinery the drain runs on, so the
   - Complexity: M
   - Notes: If the file has no __isMainModule guard, add one in this task.
 
-- [ ] **CV-304**: four-layer-validate.mjs Layer 3: report functions over 50 lines and over 4 parameters as advisory `[fn-length]`/`[param-count]` using scanFunctionMetrics; respect defeat-allowlist.json (shrink-only)
+- [x] **CV-304**: four-layer-validate.mjs Layer 3: report functions over 50 lines and over 4 parameters as advisory `[fn-length]`/`[param-count]` using scanFunctionMetrics; respect defeat-allowlist.json (shrink-only)
   - **Priority:** MEDIUM
   - Files: `agents/four-layer-validate.mjs, agents/__tests__/silent-fallback-scan.test.mjs`
   - Spec: CV-REQ-031
@@ -1215,7 +1215,7 @@ Capability: autonomous-path-gates. Edits the machinery the drain runs on, so the
   - Parallel: blocked-by CV-306, CV-305, CV-233
   - Complexity: M
 
-- [ ] **CV-322**: pattern-hunt.mjs findReviewsDir(): prefer agents/sdlc-reviewer/reviews when it exists
+- [x] **CV-322**: pattern-hunt.mjs findReviewsDir(): prefer agents/sdlc-reviewer/reviews when it exists
   - **Priority:** MEDIUM
   - Files: `agents/pattern-hunt.mjs, agents/__tests__/pattern-hunt-clustering.test.mjs`
   - Spec: CV-REQ-037
@@ -1341,7 +1341,7 @@ Capability: release-manager. pr-auto-review.mjs and queue-drainer.mjs edits are 
   - Parallel: blocked-by CV-406
   - Complexity: M
 
-- [ ] **CV-408**: seed-queue-from-openspec.mjs: export `detectBlockedByCycle(tasks)` (DFS; self-reference, 2-cycles, longer; unknown ids ignored; returns member ids per cycle)
+- [x] **CV-408**: seed-queue-from-openspec.mjs: export `detectBlockedByCycle(tasks)` (DFS; self-reference, 2-cycles, longer; unknown ids ignored; returns member ids per cycle)
   - **Priority:** MEDIUM
   - Files: `agents/seed-queue-from-openspec.mjs, tests/seed-queue-from-openspec.test.mjs`
   - Spec: CV-REQ-054
@@ -1352,7 +1352,7 @@ Capability: release-manager. pr-auto-review.mjs and queue-drainer.mjs edits are 
   - Parallel: blocked-by CV-208
   - Complexity: S
 
-- [ ] **CV-409**: seed-queue-from-openspec.mjs: skip tasks in a blockedBy cycle with reason `blockedBy-cycle` and print the cycle
+- [x] **CV-409**: seed-queue-from-openspec.mjs: skip tasks in a blockedBy cycle with reason `blockedBy-cycle` and print the cycle
   - **Priority:** MEDIUM
   - Files: `agents/seed-queue-from-openspec.mjs, tests/seed-queue-from-openspec.test.mjs`
   - Spec: CV-REQ-054
@@ -1516,7 +1516,7 @@ Capability: claude-review-lane. Queue and skill first; the headless timer (CV-RE
 
 Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded first, strengthened by test, and re-upgraded only after Phases 1-5 are verified.
 
-- [ ] **CV-601**: Delete agents/adapters/llm/openai.mjs and azure-openai.mjs; first `grep -rn "adapters/llm/openai\|azure-openai" agents tests docs scripts` and remove each reference (load-adapter.mjs registration, tests, docs/adapter-guide.md)
+- [x] **CV-601**: Delete agents/adapters/llm/openai.mjs and azure-openai.mjs; first `grep -rn "adapters/llm/openai\|azure-openai" agents tests docs scripts` and remove each reference (load-adapter.mjs registration, tests, docs/adapter-guide.md)
   - **Priority:** LOW
   - Files: `agents/adapters/llm/openai.mjs, agents/adapters/llm/azure-openai.mjs, agents/adapters/load-adapter.mjs, tests/adapter-and-model-manager.test.mjs, docs/adapter-guide.md`
   - Spec: hygiene (no-OpenAI rule)
@@ -1539,7 +1539,7 @@ Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded fi
   - Parallel: blocked-by CV-115
   - Complexity: S
 
-- [ ] **CV-603**: Delete agents/adapters/orchestration/paperclip.mjs and agents/paperclip-sync.mjs; remove references (load-adapter.mjs, tests, docs); keep `.gitignore` entries
+- [x] **CV-603**: Delete agents/adapters/orchestration/paperclip.mjs and agents/paperclip-sync.mjs; remove references (load-adapter.mjs, tests, docs); keep `.gitignore` entries
   - **Priority:** LOW
   - Files: `agents/adapters/orchestration/paperclip.mjs, agents/paperclip-sync.mjs, agents/adapters/load-adapter.mjs, tests/scheduler-install.test.mjs, docs/adapter-guide.md`
   - Spec: hygiene (paperclip retired)
@@ -1551,7 +1551,7 @@ Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded fi
   - Complexity: M
   - Notes: Do NOT touch the retirement notes in docs/ that explain why.
 
-- [ ] **CV-604**: .gitignore: ignore `agents/versions/` (snapshots are local backups; git history is the record for tracked files); already-tracked snapshots stay
+- [x] **CV-604**: .gitignore: ignore `agents/versions/` (snapshots are local backups; git history is the record for tracked files); already-tracked snapshots stay
   - **Priority:** LOW
   - Files: `.gitignore`
   - Spec: hygiene (loop-health §7)
@@ -1562,7 +1562,7 @@ Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded fi
   - Parallel: yes
   - Complexity: S
 
-- [ ] **CV-605**: docs/curriculum-conformance.md: downgrade overstated rows to Partial with a one-line reason citing the gap id: weekly pattern hunt/REM (D5-04), behavior drift (D7-01/D7-02), Playwright runner (D7-04), "Pre-commit hooks" and "Senior review that can BLOCK" (D5-01)
+- [x] **CV-605**: docs/curriculum-conformance.md: downgrade overstated rows to Partial with a one-line reason citing the gap id: weekly pattern hunt/REM (D5-04), behavior drift (D7-01/D7-02), Playwright runner (D7-04), "Pre-commit hooks" and "Senior review that can BLOCK" (D5-01)
   - **Priority:** LOW
   - Files: `docs/curriculum-conformance.md`
   - Spec: hygiene (conformance honesty)
@@ -1573,7 +1573,7 @@ Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded fi
   - Parallel: yes
   - Complexity: S
 
-- [ ] **CV-606**: tests/curriculum-conformance.test.mjs: add exported `isScheduledRow(row)` (text matches scheduled|weekly|daily|monthly|timer|cron) and `hasScheduleEvidence(row)` (owner list contains agents/cron-schedule.json or a path under agents/cycles/, or text contains sdlc-sched-); a Solid scheduled row without evidence fails
+- [x] **CV-606**: tests/curriculum-conformance.test.mjs: add exported `isScheduledRow(row)` (text matches scheduled|weekly|daily|monthly|timer|cron) and `hasScheduleEvidence(row)` (owner list contains agents/cron-schedule.json or a path under agents/cycles/, or text contains sdlc-sched-); a Solid scheduled row without evidence fails
   - **Priority:** LOW
   - Files: `tests/curriculum-conformance.test.mjs`
   - Spec: hygiene (conformance honesty)
@@ -1584,7 +1584,7 @@ Hygiene tasks cite gap ids and carry no spec. Conformance rows are downgraded fi
   - Parallel: blocked-by CV-605
   - Complexity: M
 
-- [ ] **CV-607**: docs/curriculum-conformance.md: add a "Source" table linking each workshop (W1-W7, syllabus, long game, manic episode) to its docs/curriculum/*.md file
+- [x] **CV-607**: docs/curriculum-conformance.md: add a "Source" table linking each workshop (W1-W7, syllabus, long game, manic episode) to its docs/curriculum/*.md file
   - **Priority:** LOW
   - Files: `docs/curriculum-conformance.md, tests/curriculum-conformance.test.mjs`
   - Spec: hygiene (traceability)

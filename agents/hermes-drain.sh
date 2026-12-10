@@ -27,6 +27,18 @@
 #      HERMES_DRAIN_HOME, MAX_OPEN_DRAIN_PRS
 set -uo pipefail
 
+# RS-REQ-042: the drain never runs as root. Checked FIRST, before any mutex, clone or
+# log is created (dry-run included). SDLC_TEST_UID is a test-only uid override.
+DRAIN_UID="${SDLC_TEST_UID:-$(id -u)}"
+if [ "$DRAIN_UID" -eq 0 ]; then
+  echo "[hermes-drain] refusing to run as root (rc 98): run the user-level unit instead (systemctl --user start sdlc-sched-autonomous-drain.service)" >&2
+  if [ -z "${SDLC_TEST_UID:-}" ]; then
+    _SD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    node "$_SD/drain-supervisor.mjs" >/dev/null 2>&1 || true
+  fi
+  exit 98
+fi
+
 # Where the framework lives — derived from THIS script's own location, so it is
 # correct regardless of SDLC_REPO and of the caller's CWD (the systemd unit's
 # working directory is not guaranteed).
@@ -36,6 +48,14 @@ FRAMEWORK_REPO="$(dirname "$SCRIPTS_DIR")"
 # Which project to drain. Default unchanged, so the installed timer is unaffected.
 REPO="${SDLC_REPO:-$FRAMEWORK_REPO}"
 PROJECT_NAME="$(basename "$REPO")"
+
+# Runtime state dir of the HOST project (runtime-state-isolation RS-REQ-013). Resolved from the
+# host repo's own config, never the clone's, and exported to the worker below so agent memory
+# written from inside the drain clone lands OUTSIDE it and survives the next reset --hard/clean.
+HOST_STATE_DIR="${SDLC_STATE_DIR:-}"
+if [ -z "$HOST_STATE_DIR" ]; then
+  HOST_STATE_DIR="$(SDLC_PROJECT_DIR="$REPO" node --input-type=module -e "import('$SCRIPTS_DIR/load-config.mjs').then(m=>process.stdout.write(m.loadConfig().stateDir||''))" 2>/dev/null || true)"
+fi
 
 DRAIN_HOME="${HERMES_DRAIN_HOME:-/home/bryce/.hermes-drain}"
 DRAIN_CLONE="${SDLC_DRAIN_CLONE:-$HOME/.sdlc-drain-clone-$PROJECT_NAME}"
@@ -275,7 +295,7 @@ log "$ready ready task(s) — invoking Hermes drain worker in clone (log: $logfi
 guard_snapshot "$FRAMEWORK_REPO" "$REPO"
 
 ( cd "$DRAIN_CLONE" && HERMES_HOME="$DRAIN_HOME" TERMINAL_ENV=local TERMINAL_CWD="$DRAIN_CLONE" \
-  SDLC_PROJECT_DIR="$DRAIN_CLONE" \
+  SDLC_PROJECT_DIR="$DRAIN_CLONE" SDLC_STATE_DIR="$HOST_STATE_DIR" \
   timeout 3600 hermes -z "$prompt_text" --cli --yolo ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} ) > "$logfile" 2>&1
 rc=$?
 tail -3 "$logfile" 2>/dev/null | sed 's/^/[hermes-drain]   /'

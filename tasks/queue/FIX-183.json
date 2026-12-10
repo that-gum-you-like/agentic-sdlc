@@ -1,0 +1,26 @@
+{
+  "id": "FIX-183",
+  "phase": 1,
+  "title": "Fix rejected drain PR #183 (agent/drain/OS-curriculum-v2-conformance-133)",
+  "assignee": "sdlc-developer",
+  "priority": "CRITICAL",
+  "estimatedTokens": 16000,
+  "files": [],
+  "blockedBy": [],
+  "created": "2026-11-14T00:31:04.948Z",
+  "tags": [
+    "auto-fix"
+  ],
+  "description": "Drain PR #183 (branch `agent/drain/OS-curriculum-v2-conformance-133`) was NOT merged by pr-auto-review (llm-rejected).\nRepair it ON THE EXISTING BRANCH — do NOT create a new branch or a second PR:\n1. `git fetch origin agent/drain/OS-curriculum-v2-conformance-133 && git checkout agent/drain/OS-curriculum-v2-conformance-133`\n2. Address EVERY reason below.\n3. Run `npm test` until green.\n4. Commit and `git push origin agent/drain/OS-curriculum-v2-conformance-133` — the reviewer re-reviews at the new SHA.\n\n## Rejection reasons (verbatim)\n- [major] Incorrect CLI argument handling: In agents/speak.mjs line 135, the CLI passes `outputPath` directly to `speak()` but the function expects an options object — this will cause the CLI to fail with TypeError\n- [major] Missing error handling for execSync: In agents/speak.mjs line 96-100, execSync is called without try/catch — if piper fails, the error won't be caught and handled properly\n- [minor] Inconsistent path handling: In agents/speak.mjs line 85, agent name sanitization uses regex but doesn't handle empty strings or very long names that could exceed filesystem limits",
+  "attempts": 3,
+  "status": "blocked",
+  "fixFor": {
+    "pr": 183,
+    "branch": "agent/drain/OS-curriculum-v2-conformance-133",
+    "headSha": "c7e6d04fd6f0c3ecd296984739a7b7bbc2348f45",
+    "sourceTask": "OS-curriculum-v2-conformance-133",
+    "rejectionKind": "llm-rejected"
+  },
+  "refreshedAt": "2026-12-09T16:58:08.474Z",
+  "blockedReason": "needs-human: PR #183 rejected 3x (llm-rejected) — the drain will not retry it"
+}

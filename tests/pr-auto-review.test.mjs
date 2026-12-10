@@ -8,7 +8,7 @@
  * Run: node tests/pr-auto-review.test.mjs
  */
 
-import { readFileSync, mkdtempSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { readFileSync, mkdtempSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { execFileSync, spawnSync } from 'child_process';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -819,6 +819,64 @@ test('mergePr rethrows when the PR is not actually merged', () => {
   let threw = false;
   try { M.mergePr(9, { gh: fake }); } catch (e) { threw = /not mergeable/.test(e.message); }
   assert(threw);
+});
+
+
+// --- runtime-state-isolation RS-REQ-013/052 ---------------------------------------------------
+test('reviewerRecallEnv pins the clone project dir but keeps the HOST state dir', () => {
+  const env = M.reviewerRecallEnv('/clone', { PATH: '/bin' }, () => '/host/state');
+  assert(env.SDLC_PROJECT_DIR === '/clone' && env.SDLC_STATE_DIR === '/host/state');
+  const keep = M.reviewerRecallEnv('/clone', { SDLC_STATE_DIR: '/explicit' }, () => '/host/state');
+  assert(keep.SDLC_STATE_DIR === '/explicit', 'an explicit env value wins');
+});
+
+test('reviewer recall reads state dir (not the clone seed)', () => {
+  const base = mkdtempSync(join(tmpdir(), 'rs-rev-'));
+  const prev = process.env.SDLC_STATE_DIR;
+  try {
+    const clone = join(base, 'clone'); const state = join(base, 'state');
+    mkdirSync(join(clone, 'agents', M.REVIEW_AGENT, 'memory'), { recursive: true });
+    writeFileSync(join(clone, 'agents', 'project.json'), JSON.stringify({ name: 'rev-fixture', agents: [M.REVIEW_AGENT] }));
+    writeFileSync(join(clone, 'agents', M.REVIEW_AGENT, 'AGENT.md'), '# reviewer\n');
+    writeFileSync(join(clone, 'agents', M.REVIEW_AGENT, 'memory', 'long-term.json'), JSON.stringify({ entries: [{ id: 'S', content: 'stale seed lesson' }] }));
+    mkdirSync(join(state, 'memory', M.REVIEW_AGENT), { recursive: true });
+    writeFileSync(join(state, 'memory', M.REVIEW_AGENT, 'long-term.json'), JSON.stringify({ entries: [{ id: 'L', content: 'live state lesson' }] }));
+    process.env.SDLC_STATE_DIR = state;
+    const block = M.reviewerIdentityBlock(clone);
+    assert(/live state lesson/.test(block), 'recall must read the state dir');
+    assert(!/stale seed lesson/.test(block), 'state wins over the clone seed');
+  } finally {
+    if (prev === undefined) delete process.env.SDLC_STATE_DIR; else process.env.SDLC_STATE_DIR = prev;
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('RS-REQ-053: memory-publish PRs are ordinary reviewable content, not guardrail surface', () => {
+  const memoryOnly = ['agents/sdlc-developer/memory/long-term.json', 'agents/sdlc-reviewer/memory/recent.json', 'agents/versions/2026-11-12/sdlc-developer.md'];
+  const r = scanScope(memoryOnly);
+  assert(r.ok === true && r.flags.length === 0 && r.rejects.length === 0, `memory-only PR must not be flagged: ${JSON.stringify(r)}`);
+  // ...while adding a guardrail file to the same PR still flags it (the scope scan is not loosened)
+  assert(scanScope([...memoryOnly, 'agents/hermes-drain.sh']).flags.includes('agents/hermes-drain.sh'), 'guardrail path still flagged');
+  // The reviewer's own guardrail list does not name the state dir or the memory-publish script
+  assert(!FLAG_PATHS.some(f => /memory\//.test(f) || /\.local\/state/.test(f)), 'state dir / memory seeds are not on the guardrail surface');
+});
+
+test('RS-REQ-050/053: hardGate is unaffected by SDLC_STATE_DIR (passes with it unset, legacy, or pointing nowhere)', () => {
+  const prev = process.env.SDLC_STATE_DIR;
+  try {
+    for (const val of [undefined, 'legacy', '/nonexistent/state/dir']) {
+      const { origin, clone, work, d } = gateFixture();
+      git(work, 'checkout', '-qb', 'chore-memory'); mkdirSync(join(work, 'agents', 'x', 'memory'), { recursive: true });
+      writeFileSync(join(work, 'agents', 'x', 'memory', 'long-term.json'), '{"entries":[]}\n');
+      git(work, 'add', '.'); git(work, 'commit', '-qm', 'chore(memory): weekly'); git(work, 'push', '-q', 'origin', 'chore-memory');
+      git(d, 'clone', '-q', origin, clone);
+      if (val === undefined) delete process.env.SDLC_STATE_DIR; else process.env.SDLC_STATE_DIR = val;
+      const r = hardGate(clone, 'chore-memory', 'test -f agents/x/memory/long-term.json');
+      assert(r.passed === true, `SDLC_STATE_DIR=${val}: ${r.step} ${r.tail}`);
+    }
+  } finally {
+    if (prev === undefined) delete process.env.SDLC_STATE_DIR; else process.env.SDLC_STATE_DIR = prev;
+  }
 });
 
 for (const { name, fn } of queued) {

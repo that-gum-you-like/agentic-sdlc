@@ -17,7 +17,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const ORCHESTRATION_ADAPTERS = {
   'file-based': join(__dirname, 'orchestration', 'file-based.mjs'),
-  'paperclip': join(__dirname, 'orchestration', 'paperclip.mjs'),
   'claude-code-native': join(__dirname, 'orchestration', 'claude-code-native.mjs'),
 };
 
@@ -26,10 +25,8 @@ const LLM_ADAPTERS = {
   'openrouter': join(__dirname, 'llm', 'openrouter.mjs'),
   'groq': join(__dirname, 'llm', 'groq.mjs'),
   'ollama': join(__dirname, 'llm', 'ollama.mjs'),
-  'openai': join(__dirname, 'llm', 'openai.mjs'),
   'gemini': join(__dirname, 'llm', 'gemini.mjs'),
   'cerebras': join(__dirname, 'llm', 'cerebras.mjs'),
-  'azure-openai': join(__dirname, 'llm', 'azure-openai.mjs'),
   'azure-foundry-claude': join(__dirname, 'llm', 'azure-foundry-claude.mjs'),
 };
 

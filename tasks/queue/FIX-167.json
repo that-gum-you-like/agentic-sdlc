@@ -1,0 +1,27 @@
+{
+  "id": "FIX-167",
+  "phase": 1,
+  "title": "Fix rejected drain PR #167 (agent/drain/OS-curriculum-v2-conformance-73-1794529601)",
+  "assignee": "sdlc-developer",
+  "priority": "CRITICAL",
+  "estimatedTokens": 16000,
+  "files": [],
+  "blockedBy": [],
+  "created": "2026-12-10T15:48:31.505Z",
+  "tags": [
+    "auto-fix"
+  ],
+  "description": "Drain PR #167 (branch `agent/drain/OS-curriculum-v2-conformance-73-1794529601`) was NOT merged by pr-auto-review (gate-failed).\nRepair it ON THE EXISTING BRANCH — do NOT create a new branch or a second PR:\n1. `git fetch origin agent/drain/OS-curriculum-v2-conformance-73-1794529601 && git checkout agent/drain/OS-curriculum-v2-conformance-73-1794529601`\n2. Address EVERY reason below.\n3. Run `npm test` until green.\n4. Commit and `git push origin agent/drain/OS-curriculum-v2-conformance-73-1794529601` — the reviewer re-reviews at the new SHA.\n\n## Rejection reasons (verbatim)\n- hard gate failed at merge-conflict-with-base\n- merging origin/main into the PR head failed:\nAuto-merging agents/__tests__/silent-fallback-scan.test.mjs\nCONFLICT (content): Merge conflict in agents/__tests__/silent-fallback-scan.test.mjs\nAuto-merging agents/defeat-allowlist.json\nCONFLICT (content): Merge conflict in agents/defeat-allowlist.json\nAuto-merging agents/four-layer-validate.mjs\nCONFLICT (content): Merge conflict in agents/four-layer-validate.mjs\nAuto-merging tasks/queue/OS-curriculum-v2-conformance-73.json\nCONFLICT (content): Merge conflict in tasks/queue/OS-curriculum-v2-conformance-73.json\nAutomatic merge failed; fix conflicts and then commit the result.\n\nCommand failed: git -c user.name=SDLC Review Gate -c user.email=review-gate@localhost merge --no-commit --no-ff origin/main",
+  "attempts": 1,
+  "status": "pending",
+  "fixFor": {
+    "pr": 167,
+    "branch": "agent/drain/OS-curriculum-v2-conformance-73-1794529601",
+    "headSha": "e3b665f84c2778382c8b10c072538ce1cd736f6d",
+    "sourceTask": "OS-curriculum-v2-conformance-73",
+    "rejectionKind": "gate-failed"
+  },
+  "_file": "FIX-167.json",
+  "claimedBy": "hermes-drain",
+  "claimedAt": "2026-12-10T17:55:13.541Z"
+}

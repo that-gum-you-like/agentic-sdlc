@@ -162,6 +162,8 @@ node ~/agentic-sdlc/agents/memory-manager.mjs consolidate <agent>
 node ~/agentic-sdlc/agents/memory-manager.mjs compost <agent> <entry-id>
 ```
 
+Runtime memory lives in the per-project state dir `~/.local/state/sdlc/<project>/` (`SDLC_STATE_DIR` override, `=legacy` rollback), NOT in git: the tracked `agents/*/memory/*.json` are frozen seeds that change only via the weekly `memory-publish` PR (RUNBOOK §15).
+
 Semantic search uses local vector embeddings when `sentence-transformers` is installed (`pip install -r agents/requirements-nlp.txt`); falls back to full recall otherwise.
 
 ## Agent Evolution Protocol
@@ -169,7 +171,7 @@ Semantic search uses local vector embeddings when `sentence-transformers` is ins
 All AGENT.md files MUST have `<!-- version: X.X.X | date: YYYY-MM-DD -->` as the first line. Increment version when adding failure memories or changing operating rules.
 
 When editing any agent's AGENT.md:
-1. **Before:** `node ~/agentic-sdlc/agents/version-snapshot.mjs snapshot`
+1. **Before:** `node ~/agentic-sdlc/agents/version-snapshot.mjs snapshot` (saves to the state dir; `--publish` writes the tracked `agents/versions/`)
 2. **After:** `node ~/agentic-sdlc/agents/migrate-memory.mjs --check`
 3. **Apply:** `node ~/agentic-sdlc/agents/migrate-memory.mjs --apply`
 4. **Validate:** `node ~/agentic-sdlc/agents/test-behavior.mjs`
@@ -183,7 +185,6 @@ When editing any agent's AGENT.md:
 3. Check mailbox: `node ~/agentic-sdlc/agents/notify.mjs check-mailbox`
 4. Read PM dashboard: `pm/DASHBOARD.md`
 5. Pick up next unblocked tasks
-6. If using Paperclip: `source .paperclip.env`
 
 ### Adapters (orchestration + LLM provider)
 **Adapter Configuration:** the framework is platform-agnostic. Configure via `project.json`. Default: `file-based` orchestration + `anthropic` LLM. Other providers: groq, openai, gemini, cerebras, ollama, azure-openai, azure-foundry-claude. Free-tier fallbacks (Groq, Gemini, Cerebras) should end every fallback chain.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-14
+
+- 2026-11-14 #181 test(curriculum-conformance): add isScheduledRow + hasScheduleEvidence guards (CV-606) (docs-tests)
+- 2026-11-14 #182 feat(curriculum-conformance): add Source table linking workshops to curriculum files (CV-607) (docs-tests)
+
+## 2026-11-13
+
+- 2026-11-13 #168 feat(validate): add Layer 3 fn-length/param-count advisory scan (CV-304) (backend)
+- 2026-11-13 #172 CV-322: pattern-hunt.mjs findReviewsDir() prefers sdlc-reviewer/reviews (backend)
+- 2026-11-13 #175 feat(seed-queue): export detectBlockedByCycle(tasks) [OS-curriculum-v2-conformance-99] (backend)
+- 2026-11-13 #176 feat(seed-queue): skip tasks in blockedBy cycle with reason blockedBy-cycle (backend)
+- 2026-11-13 #177 chore(adapters): delete openai.mjs and azure-openai.mjs (CV-601, drain) (backend)
+- 2026-11-13 #178 chore(adapters): delete paperclip.mjs and paperclip-sync.mjs (CV-603) (backend)
+- 2026-11-13 #179 chore(gitignore): ignore agents/versions/ snapshots; already-tracked stay [OS-curriculum-v2-conformance-117] (docs-tests)
+- 2026-11-13 #180 docs(curriculum-conformance): downgrade 5 overstated rows to Partial (CV-605) (docs-tests)
+
 ## 2026-11-11
 
 - 2026-11-11 #158 feat(checklist): add Security Checks and Simulation sections to checklist.md.template; create sdlc-reviewer/checklist.md (backend)

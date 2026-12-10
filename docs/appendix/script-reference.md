@@ -11,9 +11,13 @@
 | `agents/seed-queue.mjs` | Initialize task queue from seed-tasks.json template |
 | `agents/review-hook.mjs` | Post-commit review hook (install/run) |
 | `agents/memory-manager.mjs` | 5-layer memory CRUD + maturation tracking |
+| `agents/state-dir.mjs` | Runtime state dir resolver (`SDLC_STATE_DIR`, `legacy` rollback), ownership check |
+| `agents/memory-store.mjs` | Atomic, per-agent-locked memory read/write through the state dir (seed fallback) |
+| `agents/migrate-runtime-state.mjs` | One-shot verified non-destructive copy of memory seeds into the state dir (`--dry-run`) |
+| `agents/memory-publish.mjs` | Weekly scrubbed, never-self-merged PR exporting runtime memory to the tracked seeds |
 | `agents/rem-sleep.mjs` | Automated memory consolidation (+ similarity dedup) |
 | `agents/migrate-memory.mjs` | Memory migration on prompt upgrades |
-| `agents/version-snapshot.mjs` | Agent version snapshots |
+| `agents/version-snapshot.mjs` | Agent version snapshots (state dir; `--publish` for tracked `agents/versions/`) |
 | `agents/cost-tracker.mjs` | Token usage, efficiency metrics, session hours |
 | `agents/test-behavior.mjs` | Agent prompt quality + maturation regression |
 | `agents/four-layer-validate.mjs` | AST anti-pattern scanning |
@@ -33,7 +37,6 @@
 | `agents/model-intel.json` | Model intelligence database: costs, strengths, limitations for all providers |
 | `agents/maturity-assess.mjs` | Platform maturity assessment: 8-dimension scoring, DORA metrics, production readiness |
 | `agents/adapters/load-adapter.mjs` | Dynamic adapter loader for orchestration and LLM providers |
-| `agents/paperclip-sync.mjs` | Push SDLC agent config (model, role, instructions) → Paperclip |
 | `agents/garden-roadmap.mjs` | Archive completed roadmap items, keep roadmap focused |
 | `agents/autonomous-launcher.sh` | Headless Claude Code launcher for autonomous operation |
 | `agents/voice-intake.sh` | Terminal-based voice input with multiple modes |
