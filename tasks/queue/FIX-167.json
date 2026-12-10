@@ -20,5 +20,8 @@
     "headSha": "e3b665f84c2778382c8b10c072538ce1cd736f6d",
     "sourceTask": "OS-curriculum-v2-conformance-73",
     "rejectionKind": "gate-failed"
-  }
+  },
+  "_file": "FIX-167.json",
+  "claimedBy": "hermes-drain",
+  "claimedAt": "2026-12-10T17:55:13.541Z"
 }
