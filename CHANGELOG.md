@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10
+
+- 2026-12-10 #167 feat(validate): add advisory fn-length and param-count to Layer 3 (CV-304) (docs-tests)
+
 ## 2026-11-14
 
 - 2026-11-14 #181 test(curriculum-conformance): add isScheduledRow + hasScheduleEvidence guards (CV-606) (docs-tests)
