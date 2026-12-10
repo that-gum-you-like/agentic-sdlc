@@ -13,7 +13,7 @@
   ],
   "description": "Drain PR #167 (branch `agent/drain/OS-curriculum-v2-conformance-73-1794529601`) was NOT merged by pr-auto-review (gate-failed).\nRepair it ON THE EXISTING BRANCH — do NOT create a new branch or a second PR:\n1. `git fetch origin agent/drain/OS-curriculum-v2-conformance-73-1794529601 && git checkout agent/drain/OS-curriculum-v2-conformance-73-1794529601`\n2. Address EVERY reason below.\n3. Run `npm test` until green.\n4. Commit and `git push origin agent/drain/OS-curriculum-v2-conformance-73-1794529601` — the reviewer re-reviews at the new SHA.\n\n## Rejection reasons (verbatim)\n- hard gate failed at merge-conflict-with-base\n- merging origin/main into the PR head failed:\nAuto-merging agents/__tests__/silent-fallback-scan.test.mjs\nCONFLICT (content): Merge conflict in agents/__tests__/silent-fallback-scan.test.mjs\nAuto-merging agents/defeat-allowlist.json\nCONFLICT (content): Merge conflict in agents/defeat-allowlist.json\nAuto-merging agents/four-layer-validate.mjs\nCONFLICT (content): Merge conflict in agents/four-layer-validate.mjs\nAuto-merging tasks/queue/OS-curriculum-v2-conformance-73.json\nCONFLICT (content): Merge conflict in tasks/queue/OS-curriculum-v2-conformance-73.json\nAutomatic merge failed; fix conflicts and then commit the result.\n\nCommand failed: git -c user.name=SDLC Review Gate -c user.email=review-gate@localhost merge --no-commit --no-ff origin/main",
   "attempts": 1,
-  "status": "pending",
+  "status": "completed",
   "fixFor": {
     "pr": 167,
     "branch": "agent/drain/OS-curriculum-v2-conformance-73-1794529601",
@@ -23,5 +23,8 @@
   },
   "_file": "FIX-167.json",
   "claimedBy": "hermes-drain",
-  "claimedAt": "2026-12-10T17:55:13.541Z"
+  "claimedAt": "2026-12-10T17:55:13.541Z",
+  "capabilityChecklist": null,
+  "test_status": "passing",
+  "completed_at": "2026-12-10T18:02:03.358Z"
 }
